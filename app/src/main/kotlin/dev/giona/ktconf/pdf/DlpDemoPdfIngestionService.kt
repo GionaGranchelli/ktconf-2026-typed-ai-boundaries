@@ -8,16 +8,25 @@ import org.apache.pdfbox.text.PDFTextStripper
 import org.springframework.stereotype.Service
 import org.springframework.web.multipart.MultipartFile
 
+/** Parsed result for the DLP demo: trusted metadata plus extracted document fields. */
 data class DlpTrustedDocument(
     val document: ConfidentialDocument,
     val metadata: TrustedPdfMetadata,
 )
 
+/**
+ * Local-only ingestion for the synthetic DLP PDF fixture.
+ *
+ * This service validates the trusted metadata contract first, then extracts
+ * the document fields locally. It deliberately performs no AI classification
+ * and no application-side redaction.
+ */
 @Service
 class DlpDemoPdfIngestionService(
     private val trustedPdfIngestionService: TrustedPdfIngestionService,
 ) {
 
+    /** Validates the trusted PDF contract and extracts the synthetic document fields. */
     fun readTrustedDocument(file: MultipartFile): DlpTrustedDocument {
         val trusted = trustedPdfIngestionService.readTrustedMetadata(file)
         if (trusted.metadata.classification != DataClassification.CONFIDENTIAL) {
@@ -40,17 +49,20 @@ class DlpDemoPdfIngestionService(
         }
     }
 
+    /** Parses the synthetic PDF text into the exact confidential document shape used by the demo. */
     private fun parseDocument(text: String): ConfidentialDocument {
         val lines = text.lineSequence()
             .map(String::trim)
             .toList()
 
+        /** Reads a single-line `Prefix: value` field from the extracted PDF text. */
         fun lineValue(prefix: String): String = lines.firstOrNull { it.startsWith(prefix) }
             ?.substringAfter(prefix)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: throw InvalidTrustedPdfException("DLP document field is missing: $prefix")
 
+        /** Reads the first non-blank line after a block heading such as `Contact:`. */
         fun blockValue(heading: String): String {
             val start = lines.indexOfFirst { it == heading }
             if (start == -1) {

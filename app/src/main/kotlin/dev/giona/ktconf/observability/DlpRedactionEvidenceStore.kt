@@ -14,12 +14,29 @@ import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.withContext
 import org.springframework.stereotype.Component
 
+/**
+ * Request-scoped bridge between TramAI's DLP callback and this demo's HTTP/UI layer.
+ *
+ * TramAI invokes the configured [dev.tramai.core.security.DlpRedactionAuditEmitter]
+ * from inside engine execution, not from controller code. The demo still needs
+ * to associate those redaction events with the current HTTP request so it can
+ * later read the real [dev.tramai.security.audit.AuditStore] stream and return
+ * the matching evidence to the frontend.
+ *
+ * This store does NOT replace TramAI audit persistence. It only captures the
+ * safe runtime metadata emitted during one request so the application can learn
+ * the correlation ID/provider/model that the engine used.
+ */
 @Component
 class DlpRedactionEvidenceStore {
     private val sequence = AtomicLong(0)
     private val captures = ConcurrentHashMap<String, CopyOnWriteArrayList<DlpRedactionRecord>>()
     private val currentCaptureId = ThreadLocal<String?>()
 
+    /**
+     * Records the safe redaction metadata emitted by the DLP callback when the
+     * current coroutine is inside an active [capture] scope.
+     */
     fun record(
         context: DlpContext,
         redactions: List<DlpRedaction>,
@@ -37,6 +54,10 @@ class DlpRedactionEvidenceStore {
         }
     }
 
+    /**
+     * Executes [block] inside a request-scoped capture context and returns both
+     * the block result and the DLP summary emitted during that execution.
+     */
     suspend fun <T> capture(
         block: suspend () -> T,
     ): CapturedDlpExecution<T> {
@@ -50,6 +71,7 @@ class DlpRedactionEvidenceStore {
         }
     }
 
+    /** Reduces the captured runtime callback rows to one request-level DLP summary. */
     private fun summarize(
         records: List<DlpRedactionRecord>,
     ): DlpRedactionSummary {

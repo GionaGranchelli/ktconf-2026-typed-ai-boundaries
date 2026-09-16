@@ -18,9 +18,31 @@ import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
+/**
+ * Application-owned DLP composition for the authoritative sovereign runtime.
+ *
+ * Important boundary:
+ * - this class only PROVIDES the DLP beans
+ * - [TramaiObservabilityConfiguration] is where those beans are attached to
+ *   the runtime builder via `builder.dlp(...)` / `builder.dlpRedactionAudit(...)`
+ *
+ * Once attached, TramAI invokes the interceptor during engine execution when a
+ * provider response crosses the model-output boundary. In this demo the rules
+ * are deliberately scoped to [DlpContentType.MODEL_OUTPUT], so the sanitized
+ * text is produced before TramAI performs structured parsing and before the
+ * application receives the typed result.
+ */
 @Configuration(proxyBeanMethods = false)
 class DlpRuntimeConfiguration {
 
+    /**
+     * Rule-based model-output redaction.
+     *
+     * TramAI passes the raw provider response text into this interceptor after
+     * the provider returns but before that text is deserialized into the typed
+     * `DocumentAnalysis`. The interceptor returns the authoritative sanitized
+     * text plus rule/count evidence describing what changed.
+     */
     @Bean
     fun dlpInterceptor(): DlpInterceptor = RuleBasedDlpInterceptor(
         RuleBasedDlpConfiguration(
@@ -41,6 +63,14 @@ class DlpRuntimeConfiguration {
         ),
     )
 
+    /**
+     * Safe evidence adapter around TramAI's real DLP audit emitter.
+     *
+     * The delegate writes the durable rule/count events into TramAI's
+     * [AuditStore]. This wrapper adds safe logs, OpenTelemetry visibility, and
+     * request-scoped evidence capture for the demo UI — without changing the
+     * authoritative audit decision path.
+     */
     @Bean
     fun dlpRedactionAuditEmitter(
         auditStore: AuditStore,
@@ -61,6 +91,14 @@ private class SafeDlpRedactionAuditEmitter(
     private val tracer = openTelemetry.getTracer("dev.giona.ktconf.dlp")
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * Emits the real TramAI audit records for a redaction and mirrors only
+     * safe metadata into demo-owned telemetry, logs, and request-scoped
+     * evidence capture.
+     *
+     * TramAI invokes this callback only after the DLP interceptor has already
+     * changed the model output and reported concrete redaction evidence.
+     */
     override suspend fun emit(
         context: DlpContext,
         redactions: List<DlpRedaction>,

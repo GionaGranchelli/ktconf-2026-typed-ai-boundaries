@@ -18,6 +18,19 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.web.multipart.MultipartFile
 
+/**
+ * End-to-end DLP proof surface for the KTConf demo.
+ *
+ * The important ordering is:
+ * 1. parse trusted PDF metadata and document fields locally
+ * 2. call the typed TramAI operation
+ * 3. let TramAI apply MODEL_OUTPUT DLP before structured parsing completes
+ * 4. read the resulting audit evidence from the real AuditStore
+ * 5. return only the sanitized typed result plus safe evidence
+ *
+ * This service does NOT redact fields itself. If the typed `DocumentAnalysis`
+ * still contained the raw email/IBAN here, the demo would be invalid.
+ */
 @Service
 class DlpDemoService(
     private val pdfIngestion: DlpDemoPdfIngestionService,
@@ -29,6 +42,10 @@ class DlpDemoService(
     private val tracer = openTelemetry.getTracer("dev.giona.ktconf.dlp")
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * Runs the end-to-end DLP demo for one uploaded PDF and returns only the
+     * sanitized typed result plus safe runtime/audit evidence.
+     */
     suspend fun analyze(file: MultipartFile): DlpDemoResult {
         val span = tracer.spanBuilder("document.dlp.analyze").startSpan()
         val scope = span.makeCurrent()
@@ -46,6 +63,10 @@ class DlpDemoService(
                 trusted.metadata.classification,
             )
 
+            // Capture the DLP evidence emitted during THIS operation invocation.
+            // The interceptor itself runs inside TramAI when the provider
+            // response crosses the model-output boundary; this wrapper only
+            // scopes the resulting safe metadata back to the current request.
             val captured = dlpEvidence.capture {
                 ai.analyzeDocument(
                     trusted.document.toClassifiedDocument(ClassificationSource.RULE_BASED),
@@ -55,6 +76,8 @@ class DlpDemoService(
             log.info("AI operation completed: documentId={}", trusted.document.documentId)
 
             val summary = captured.summary
+            // The frontend's "audit" section must be backed by TramAI's real
+            // persisted audit events, not by application-synthesized rows.
             val auditEvents = auditStore.readStream(summary.correlationId)
                 .filter { it.enforcementPoint == "DLP_MODEL_OUTPUT" }
             validateBoundary(analysis, summary, auditEvents)
@@ -85,6 +108,10 @@ class DlpDemoService(
         }
     }
 
+    /**
+     * Reads and validates the trusted DLP PDF locally while producing a safe
+     * ingest span. No model invocation happens in this phase.
+     */
     private fun traceIngest(file: MultipartFile): DlpTrustedDocument {
         val span = tracer.spanBuilder("document.ingest").startSpan()
         val scope = span.makeCurrent()
@@ -107,6 +134,12 @@ class DlpDemoService(
         }
     }
 
+    /**
+     * Verifies the precise DLP claim:
+     * - the typed result contains only redacted values
+     * - real DLP audit events exist
+     * - summary and persisted audit evidence agree on which rules fired
+     */
     private fun validateBoundary(
         analysis: DocumentAnalysis,
         summary: DlpRedactionSummary,
@@ -180,6 +213,7 @@ data class DlpRuntimeView(
     val correlationId: String,
 )
 
+/** Converts the raw confidential document into the browser-safe document view. */
 private fun ConfidentialDocument.safeView(): DlpDocumentView = DlpDocumentView(
     documentId = documentId,
     company = company,
@@ -188,6 +222,12 @@ private fun ConfidentialDocument.safeView(): DlpDocumentView = DlpDocumentView(
     sensitiveSignals = listOf("EMAIL DETECTED", "IBAN DETECTED"),
 )
 
+/**
+ * Projects persisted DLP audit events into the API's safe evidence payload.
+ *
+ * The proof surface is derived from TramAI's recorded audit events themselves,
+ * so the UI cannot drift from what the runtime actually persisted.
+ */
 private fun DlpRedactionSummary.toView(
     auditEvents: List<AuditEvent>,
 ): DlpView = DlpView(
@@ -208,6 +248,7 @@ private fun DlpRedactionSummary.toView(
     },
 )
 
+/** Exposes runtime facts captured from the DLP context for the frontend proof. */
 private fun DlpRedactionSummary.toRuntimeView(
     route: InvoiceRoute,
 ): DlpRuntimeView = DlpRuntimeView(
