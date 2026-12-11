@@ -3,6 +3,8 @@ package dev.giona.ktconf.observability
 import dev.tramai.core.model.ModelRegistry
 import dev.tramai.core.model.TramaiTool
 import dev.tramai.core.observation.OperationObserver
+import dev.tramai.core.observation.attempt.AttemptObservationStore
+import dev.tramai.core.observation.attempt.AttemptRecordingObserver
 import dev.tramai.core.provider.ModelProvider
 import dev.tramai.core.security.DlpInterceptor
 import dev.tramai.core.security.DlpRedactionAuditEmitter
@@ -80,8 +82,8 @@ class TramaiObservabilityConfiguration {
 
     @Bean
     /** Creates TramAI's per-operation OpenTelemetry observer for model attempts. */
-    fun tramaiOperationObserver(openTelemetry: OpenTelemetry): OperationObserver =
-        OpenTelemetryOperationObserver(openTelemetry, "dev.giona.ktconf.tramai")
+    fun tramaiOperationObserver(openTelemetry: OpenTelemetry, attempts: AttemptObservationStore): OperationObserver =
+        AttemptRecordingObserver(attempts, delegate = OpenTelemetryOperationObserver(openTelemetry, "dev.giona.ktconf.tramai"))
 
     @Bean
     /** Creates TramAI's workflow observer for approval/workflow traces. */

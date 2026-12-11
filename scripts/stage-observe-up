@@ -28,12 +28,7 @@ else
   echo "Cloud provider: deterministic (no DeepSeek credential supplied)."
 fi
 
-expected="$(grep '^tramaiGitCommit=' gradle.properties | cut -d= -f2)"
-actual="$(git -C vendor/tramai rev-parse HEAD 2>/dev/null || echo MISSING)"
-if [ "$expected" != "$actual" ]; then
-  echo "FAIL: vendor/tramai is not at the pinned revision ($expected)." >&2
-  exit 1
-fi
+./scripts/prepare-tramai-07
 
 echo "building current bootJar…"
 ./gradlew :app:bootJar -q

@@ -11,8 +11,40 @@ spring:
 
 # tramai.sovereign.*  = governance truth (trust zones, allowed models/providers/tools)
 tramai:
+  profile: sovereign
   sovereign:
     enabled: true
+    identity:
+      workload-id: ktconf-reimbursement
+      configuration-id: reimbursement-policy
+      configuration-version: "1"
+      environment-id: demo
+      deployment-id: local
+    ops:
+      rest-control-plane-enabled: ${KTCONF_DASHBOARD3_ENABLED:false}
+      resume-enabled: ${KTCONF_DASHBOARD3_ENABLED:false}
+      mutations-enabled: ${KTCONF_DASHBOARD3_ENABLED:false}
+      security:
+        enabled: ${KTCONF_DASHBOARD3_ENABLED:false}
+        issuer: ${KTCONF_OPERATOR_ISSUER:https://ktconf-idp.local/}
+        audience: ${KTCONF_OPERATOR_AUDIENCE:ktconf-dashboard}
+        public-key: ${KTCONF_OPERATOR_PUBLIC_KEY:}
+        role-claim: roles
+        role-mappings:
+          governance-reader: [inspect-governance]
+          approval-reviewer: [decide-approval]
+        approver-role-mappings:
+          approval-reviewer: reviewer
+        approval-policies:
+          "[1]": [reviewer]
+
+    models:
+      local-invoice-model: local-provider
+      local-assessment-model: local-provider
+      local-nvidia-invoice-model: local-nvidia-provider
+      cloud-invoice-model: cloud-provider
+      global-nvidia-invoice-model: global-nvidia-provider
+      eu-scaleway-invoice-model: eu-scaleway-provider
 
     allowed-models:
       - local-invoice-model
@@ -35,14 +67,6 @@ tramai:
       cloud-provider: GLOBAL_CLOUD
       global-nvidia-provider: GLOBAL_CLOUD
       eu-scaleway-provider: EU_CLOUD
-
-    models:
-      local-invoice-model: local-provider
-      local-assessment-model: local-provider
-      local-nvidia-invoice-model: local-nvidia-provider
-      cloud-invoice-model: cloud-provider
-      global-nvidia-invoice-model: global-nvidia-provider
-      eu-scaleway-invoice-model: eu-scaleway-provider
 
     allowed-tools:
       - schedule-payment
@@ -82,8 +106,8 @@ ktconf:
       model: ${KTCONF_DEMO_CLOUD_MODEL:deepseek-v4-flash}
       api-key: ${KTCONF_DEMO_CLOUD_API_KEY:}
     global-nvidia:
-      base-url: ${KTCONF_GTC_GLOBAL_NVIDIA_BASE_URL:https://integrate.api.nvidia.com/v1}
-      model: ${KTCONF_GTC_GLOBAL_NVIDIA_MODEL:nvidia/nemotron-3.5-lightning-30b-a3b}
+      base-url: ${KTCONF_GTC_GLOBAL_NVIDIA_BASE_URL:https://openrouter.ai/api/v1}
+      model: ${KTCONF_GTC_GLOBAL_NVIDIA_MODEL:~deepseek/deepseek-flash-latest}
       api-key: ${KTCONF_GTC_GLOBAL_NVIDIA_API_KEY:}
     eu-scaleway:
       # Scaleway Generative APIs serverless European deployment. This is an opt-in

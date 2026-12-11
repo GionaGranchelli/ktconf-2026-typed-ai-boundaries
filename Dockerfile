@@ -8,6 +8,9 @@ RUN npm run build
 
 FROM eclipse-temurin:21-jdk AS backend-build
 WORKDIR /workspace
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+COPY scripts/prepare-tramai-07 scripts/prepare-tramai-07
+RUN ./scripts/prepare-tramai-07
 COPY . .
 COPY --from=frontend /workspace/app/src/main/resources/static/gtc/ app/src/main/resources/static/gtc/
 RUN ./gradlew :app:bootJar --no-daemon --console=plain

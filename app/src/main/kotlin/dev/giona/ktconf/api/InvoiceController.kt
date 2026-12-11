@@ -38,7 +38,7 @@ class InvoiceController(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** Normal route: exhaustive when — PUBLIC/INTERNAL → cloud, CONFIDENTIAL/RESTRICTED → local. */
+    /** Normal route: PUBLIC/INTERNAL → cloud, CONFIDENTIAL → EU cloud, RESTRICTED → local. */
     @PostMapping("/analyze")
     suspend fun analyze(@RequestBody request: AnalyzeInvoiceRequest): ResponseEntity<Any> {
         log.info("Invoice analysis requested: invoiceId={}, classification={}", request.invoice.invoiceId, request.classification)

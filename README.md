@@ -297,3 +297,37 @@ nothing about the application changed, only the model response.
 
 - [docs/](docs/README.md) — full documentation index, including a
   zero-context TramAI walkthrough (`docs/TRAMAI-PRIMER.md`).
+
+## Reimbursement showcase (Dashboard 3.0 development)
+
+The Reimbursement page evaluates a demo policy: a receipt is required and
+claims over €500 are marked for human review; approval is not implemented.
+The demo trusts the receipt checkbox;
+it does not verify a document. Eligible and review requests call
+DeepSeek for an expense summary; the model does not make the decision or
+execute a payment. Use synthetic data. The recent decisions list is in memory
+and resets on restart. The rule and its list are application-owned. Each
+policy decision also appears in Dashboard 2.0’s Audit Log as an application
+policy event; successful AI summaries appear there too. The log retains the
+most recent 50 events. These are not materialized governance projections.
+
+To prepare the pinned Dashboard 3.0 development source and build the frontend, run the
+commands below. The separate checkout preserves any changes in `vendor/tramai`.
+Do not put credentials in the repository:
+
+```bash
+./scripts/prepare-tramai-07
+(cd frontend && npm ci && npm run build)
+: "${DEEPSEEK_API_KEY:?Set DEEPSEEK_API_KEY before running the live demo}"
+export KTCONF_DEMO_CLOUD_API_KEY="$DEEPSEEK_API_KEY"
+./gradlew :app:bootRun --args='--server.port=8082 --server.address=127.0.0.1'
+```
+
+Open `/gtc/` on port 8082. For access from a phone, replace `127.0.0.1`
+with the host’s Wi-Fi address. The application has no authentication; run it
+only on a trusted network. Open `/dashboard/#/` to inspect reimbursement runs and their
+actual workflow steps, or `/dashboard/#/audit` to see policy and AI events.
+Only the reimbursement workflow is registered in this dashboard view. Run and
+audit history are in memory. The new Runs Explorer, semantic timeline, and governance projection require
+secured control-plane and checkpoint services that are not wired for this
+showcase; those views currently report unavailable.

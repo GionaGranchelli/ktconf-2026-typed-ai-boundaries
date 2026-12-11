@@ -2,7 +2,5 @@ rootProject.name = "ktconf-2026-typed-ai-boundaries"
 
 include("app")
 
-// TramAI is consumed as an immutable external dependency:
-// a pinned Git submodule under vendor/tramai, wired in as a Gradle
-// composite build. See docs/TRAMAI-INTEGRATION.md.
-includeBuild("vendor/tramai")
+// The showcase uses the pinned Dashboard 3.0 checkout prepared by scripts/prepare-tramai-07.
+includeBuild(providers.gradleProperty("tramaiSource").orElse(".build/tramai-dashboard-3").get())
