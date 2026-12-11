@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source_dir=.build/tramai-dashboard-3
+revision=39841bb9de8f155dce71a3a602212a6d10791396
+if [ ! -e "$source_dir" ]; then
+  mkdir -p .build
+  git clone --no-checkout https://github.com/GionaGranchelli/tramAI.git "$source_dir"
+  git -C "$source_dir" checkout --detach "$revision"
+fi
+if [ "$(git -C "$source_dir" rev-parse HEAD)" != "$revision" ] || [ -n "$(git -C "$source_dir" status --porcelain)" ]; then
+  printf '%s\n' "The prepared TramAI checkout is modified or not at $revision; inspect $source_dir." >&2
+  exit 1
+fi
+printf '%s\n' "TramAI Dashboard 3.0 source ready at $source_dir ($revision)."

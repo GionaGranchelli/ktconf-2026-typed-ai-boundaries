@@ -1,6 +1,7 @@
 package dev.giona.ktconf.application
 
 import dev.giona.ktconf.ai.InvoiceAnalysisService
+import dev.giona.ktconf.application.InvoiceRoute.*
 import dev.giona.ktconf.domain.AnalyzeInvoiceRequest
 import dev.giona.ktconf.domain.InvoiceAssessment
 import dev.giona.ktconf.domain.InvoiceAction
@@ -13,6 +14,10 @@ import dev.giona.ktconf.payments.InMemoryPaymentLedger
 import dev.tramai.core.exception.ApprovalSuspendedException
 import dev.tramai.core.policy.DataClassification
 import dev.tramai.core.policy.ClassificationSource
+import dev.tramai.core.policy.DataClassification.CONFIDENTIAL
+import dev.tramai.core.policy.DataClassification.INTERNAL
+import dev.tramai.core.policy.DataClassification.PUBLIC
+import dev.tramai.core.policy.DataClassification.RESTRICTED
 import org.springframework.stereotype.Service
 import org.slf4j.LoggerFactory
 import java.time.Instant
@@ -29,8 +34,10 @@ import java.time.Instant
  *
  * The route is an APPLICATION-owned choice ([InvoiceRoute]); the YAML owns
  * model → provider → trust zone. TramAI stays the independent backstop: if
- * the application routes CONFIDENTIAL/RESTRICTED data to cloud anyway,
- * TramAI denies it before provider invocation.
+ * the application routes CONFIDENTIAL/RESTRICTED data to an unauthorized
+ * cloud boundary, TramAI denies it before provider invocation. Confidential
+ * data defaults to the EU boundary; a route override is independently
+ * authorized.
  *
  * A HIGH-risk tool request suspends the workflow: TramAI raises
  * [ApprovalSuspendedException], the approval is registered server-side, and
@@ -49,40 +56,33 @@ class InvoiceService(
     suspend fun analyze(request: AnalyzeInvoiceRequest, routeOverride: InvoiceRoute? = null, classificationSource: ClassificationSource = ClassificationSource.DECLARED): AnalyzeOutcome {
         val document = request.toClassifiedDocument(classificationSource)
         val route = routeOverride ?: when (document.classification) {
-                DataClassification.PUBLIC,
-                DataClassification.INTERNAL, -> InvoiceRoute.CLOUD
-
-                DataClassification.CONFIDENTIAL,
-                DataClassification.RESTRICTED, -> InvoiceRoute.LOCAL
+                PUBLIC, INTERNAL, -> CLOUD
+                CONFIDENTIAL -> EU_CLOUD
+                RESTRICTED -> LOCAL
         }
         return telemetry.traceModelCall(document.classification, route) {
             try {
                 val requiresApproval = requiresPaymentApproval(document.payload)
                 val rawAssessment = when (route) {
-                    InvoiceRoute.CLOUD -> if (requiresApproval) {
-                        ai.analyzeCloudPayment(document)
-                    } else {
-                        ai.analyzeCloudAutoPayment(document)
+                    CLOUD -> when {
+                        requiresApproval -> ai.analyzeCloudPayment(document)
+                        else -> ai.analyzeCloudAutoPayment(document)
                     }
-                    InvoiceRoute.LOCAL -> if (requiresApproval) {
-                        ai.analyzeLocal(document)
-                    } else {
-                        ai.analyzeLocalAutoPayment(document)
+                    LOCAL -> when {
+                        requiresApproval -> ai.analyzeLocal(document)
+                        else -> ai.analyzeLocalAutoPayment(document)
                     }
-                    InvoiceRoute.LOCAL_NVIDIA -> if (requiresApproval) {
-                        ai.analyzeLocalNvidiaPayment(document)
-                    } else {
-                        ai.analyzeLocalNvidiaAutoPayment(document)
+                    LOCAL_NVIDIA -> when {
+                        requiresApproval -> ai.analyzeLocalNvidiaPayment(document)
+                        else -> ai.analyzeLocalNvidiaAutoPayment(document)
                     }
-                    InvoiceRoute.EU_CLOUD -> if (requiresApproval) {
-                        ai.analyzeEuScalewayPayment(document)
-                    } else {
-                        ai.analyzeEuScalewayAutoPayment(document)
+                    EU_CLOUD -> when {
+                        requiresApproval -> ai.analyzeEuScalewayPayment(document)
+                        else -> ai.analyzeEuScalewayAutoPayment(document)
                     }
-                    InvoiceRoute.GLOBAL_CLOUD -> if (requiresApproval) {
-                        ai.analyzeGlobalNvidiaPayment(document)
-                    } else {
-                        ai.analyzeGlobalNvidiaAutoPayment(document)
+                    GLOBAL_CLOUD -> when {
+                        requiresApproval -> ai.analyzeGlobalNvidiaPayment(document)
+                        else -> ai.analyzeGlobalNvidiaAutoPayment(document)
                     }
                 }
                 val paymentScheduled = !requiresApproval &&
@@ -132,7 +132,7 @@ class InvoiceService(
      */
     suspend fun analyzeRestrictedViaCloud(request: AnalyzeInvoiceRequest): InvoiceAssessment {
         val document = request.toClassifiedDocument()
-        return telemetry.traceModelCall(document.classification, InvoiceRoute.CLOUD) {
+        return telemetry.traceModelCall(document.classification, CLOUD) {
             ai.analyzeCloud(document)
         }.also {
             log.error("Boundary proof unexpectedly completed: invoiceId={} reached cloud operation", request.invoice.invoiceId)
@@ -142,7 +142,7 @@ class InvoiceService(
     /** Explicit task-002 smoke path; normal application routing is unchanged. */
     suspend fun analyzeGlobalNvidia(request: AnalyzeInvoiceRequest): InvoiceAssessment {
         val document = request.toClassifiedDocument()
-        return telemetry.traceModelCall(document.classification, InvoiceRoute.GLOBAL_CLOUD) {
+        return telemetry.traceModelCall(document.classification, GLOBAL_CLOUD) {
             ai.analyzeGlobalNvidia(document)
         }
     }
@@ -150,7 +150,7 @@ class InvoiceService(
     /** Explicit task-003 smoke path; normal route selection is unchanged. */
     suspend fun analyzeLocalNvidia(request: AnalyzeInvoiceRequest): InvoiceAssessment {
         val document = request.toClassifiedDocument()
-        return telemetry.traceModelCall(document.classification, InvoiceRoute.LOCAL_NVIDIA) {
+        return telemetry.traceModelCall(document.classification, LOCAL_NVIDIA) {
             ai.analyzeLocalNvidia(document)
         }
     }
@@ -158,7 +158,7 @@ class InvoiceService(
     /** Explicit task-004 smoke path; normal route selection is unchanged. */
     suspend fun analyzeEuScaleway(request: AnalyzeInvoiceRequest): InvoiceAssessment {
         val document = request.toClassifiedDocument()
-        return telemetry.traceModelCall(document.classification, InvoiceRoute.EU_CLOUD) {
+        return telemetry.traceModelCall(document.classification, EU_CLOUD) {
             ai.analyzeEuScaleway(document)
         }
     }

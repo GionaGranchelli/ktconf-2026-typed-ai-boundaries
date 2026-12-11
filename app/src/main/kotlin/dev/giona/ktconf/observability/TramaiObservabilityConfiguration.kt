@@ -3,7 +3,11 @@ package dev.giona.ktconf.observability
 import dev.tramai.core.model.ModelRegistry
 import dev.tramai.core.model.TramaiTool
 import dev.tramai.core.observation.OperationObserver
+import dev.tramai.core.observation.attempt.AttemptObservationStore
+import dev.tramai.core.observation.attempt.AttemptRecordingObserver
 import dev.tramai.core.provider.ModelProvider
+import dev.tramai.core.security.DlpInterceptor
+import dev.tramai.core.security.DlpRedactionAuditEmitter
 import dev.tramai.observability.OpenTelemetryOperationObserver
 import dev.tramai.observability.OpenTelemetryWorkflowObserver
 import dev.tramai.orchestration.WorkflowObserver
@@ -73,13 +77,16 @@ class TramaiObservabilityConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(OpenTelemetry::class)
+    /** Returns the deployment-owned global OpenTelemetry instance when none is provided explicitly. */
     fun openTelemetry(): OpenTelemetry = GlobalOpenTelemetry.get()
 
     @Bean
-    fun tramaiOperationObserver(openTelemetry: OpenTelemetry): OperationObserver =
-        OpenTelemetryOperationObserver(openTelemetry, "dev.giona.ktconf.tramai")
+    /** Creates TramAI's per-operation OpenTelemetry observer for model attempts. */
+    fun tramaiOperationObserver(openTelemetry: OpenTelemetry, attempts: AttemptObservationStore): OperationObserver =
+        AttemptRecordingObserver(attempts, delegate = OpenTelemetryOperationObserver(openTelemetry, "dev.giona.ktconf.tramai"))
 
     @Bean
+    /** Creates TramAI's workflow observer for approval/workflow traces. */
     fun tramaiWorkflowObserver(openTelemetry: OpenTelemetry): WorkflowObserver =
         OpenTelemetryWorkflowObserver(openTelemetry, "dev.giona.ktconf.workflow")
 
@@ -87,6 +94,15 @@ class TramaiObservabilityConfiguration {
      * The sovereign starter currently does not accept an OperationObserver
      * contribution, so this application-owned composition mirrors its normal
      * provider/tool/model registration and adds the observer at the seam.
+     *
+     * The same seam is also where this application attaches DLP:
+     * - `builder.dlp(...)` installs the interceptor that sanitizes raw provider
+     *   output before TramAI structured parsing
+     * - `builder.dlpRedactionAudit(...)` installs the audit emitter invoked when
+     *   a redaction actually happens
+     *
+     * This keeps one authoritative runtime: no secondary DLP-only runtime and
+     * no application-side post-processing of the typed result.
      */
     @Bean(name = ["sovereignTramai"])
     @ConditionalOnMissingBean(SovereignTramai::class)
@@ -99,6 +115,8 @@ class TramaiObservabilityConfiguration {
         properties: SovereignTramaiProperties,
         infrastructure: SovereignTramaiInfrastructure,
         operationObserver: OperationObserver,
+        dlpInterceptor: ObjectProvider<DlpInterceptor>,
+        dlpRedactionAuditEmitter: ObjectProvider<DlpRedactionAuditEmitter>,
     ): SovereignTramai {
         val builder = SovereignTramai.builder()
             .profile(profile)
@@ -111,6 +129,10 @@ class TramaiObservabilityConfiguration {
 
         infrastructure.suspendedInvocationStore?.let { builder.suspendedInvocationStore(it) }
         infrastructure.toolArgumentsDigester?.let { builder.toolArgumentsDigester(it) }
+        // If DLP beans exist, they become part of the same runtime that owns
+        // provider calls, structured parsing, approvals, and audit state.
+        dlpInterceptor.ifAvailable?.let(builder::dlp)
+        dlpRedactionAuditEmitter.ifAvailable?.let(builder::dlpRedactionAudit)
         modelProviders.orderedStream().forEach { builder.provider(it, name = it.providerId()) }
         builder.tools(toolProviders.orderedStream().toList())
         properties.models.forEach { (modelName, providerName) -> builder.model(modelName, providerName) }

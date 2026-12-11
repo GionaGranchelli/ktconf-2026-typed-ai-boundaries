@@ -13,20 +13,24 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { getStats, health } from './api.js'
 import OverviewPage      from './views/OverviewPage.vue'
 import DocumentFlowPage  from './views/DocumentFlowPage.vue'
+import DlpSafeOutputPage from './views/DlpSafeOutputPage.vue'
 import PolicyMatrixPage  from './views/PolicyMatrixPage.vue'
 import EvidencePage      from './views/EvidencePage.vue'
 import HistoryPage       from './views/HistoryPage.vue'
+import ReimbursementPage from './views/ReimbursementPage.vue'
 
 // ── Navigation ─────────────────────────────────────────────────
 const views = [
+  { id: 'reimbursement', label: 'Reimbursement', icon: 'file' },
   { id: 'overview',        label: 'Overview',        icon: 'grid' },
+  { id: 'dlp-safe-output', label: 'DLP / Safe Output', icon: 'shield' },
   { id: 'policy-matrix',   label: 'Governance',      icon: 'shield' },
   { id: 'live-governance', label: 'Live Demo',       icon: 'play' },
   { id: 'evidence',        label: 'Evidence',         icon: 'chain' },
   { id: 'history',         label: 'Document History', icon: 'file' },
 ]
 
-const activeView = ref('overview')
+const activeView = ref('reimbursement')
 const demoFocus = ref(null)
 const presentationMode = ref(false)
 const pageTitle  = computed(() => views.find(v => v.id === activeView.value)?.label ?? '')
@@ -34,6 +38,10 @@ const pageTitle  = computed(() => views.find(v => v.id === activeView.value)?.la
 function openLiveDemo(focus = null) {
   demoFocus.value = focus
   activeView.value = 'live-governance'
+}
+
+function openDlpDemo() {
+  activeView.value = 'dlp-safe-output'
 }
 
 // ── Backend health ──────────────────────────────────────────────
@@ -145,6 +153,7 @@ function onStatsUpdated(stats) {
           TramAI · <strong>{{ pageTitle }}</strong>
         </div>
         <div class="topbar__right">
+          <button class="btn btn--ghost btn--sm" @click="activeView = 'reimbursement'">Reimbursement</button>
           <button class="btn btn--ghost btn--sm presentation-toggle" @click="presentationMode = !presentationMode">
             {{ presentationMode ? 'Exit presentation' : 'Presentation mode' }}
           </button>
@@ -156,7 +165,9 @@ function onStatsUpdated(stats) {
             Provider calls:
             <strong style="color:var(--accent-bright);font-family:var(--font-mono)">
               {{
-                (globalStats.globalNvidiaInvocationCount ?? 0)
+                (globalStats.cloudInvocationCount ?? 0)
+                + (globalStats.localInvocationCount ?? 0)
+                + (globalStats.globalNvidiaInvocationCount ?? 0)
                 + (globalStats.localNvidiaInvocationCount  ?? 0)
                 + (globalStats.euScalewayInvocationCount   ?? 0)
               }}
@@ -184,6 +195,11 @@ function onStatsUpdated(stats) {
           :stats="globalStats"
           @navigate-history="activeView = 'history'"
           @navigate-live="openLiveDemo"
+          @navigate-dlp="openDlpDemo"
+        />
+
+        <DlpSafeOutputPage
+          v-else-if="activeView === 'dlp-safe-output'"
         />
 
         <PolicyMatrixPage
@@ -195,6 +211,7 @@ function onStatsUpdated(stats) {
           :stats="globalStats"
         />
 
+        <ReimbursementPage v-else-if="activeView === 'reimbursement'" />
         <HistoryPage
           v-else-if="activeView === 'history'"
           @navigate-home="activeView = 'live-governance'"

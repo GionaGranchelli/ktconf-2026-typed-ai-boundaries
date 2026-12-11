@@ -1,5 +1,10 @@
 # TramAI Integration
 
+> The conference freeze described below is historical. The reimbursement showcase
+> uses Dashboard 3.0 development at the exact revision in `scripts/prepare-tramai-07`, in a separate
+> `.build` checkout. Run that script before Gradle; see the README showcase section.
+> The existing vendored checkout remains untouched.
+
 How this conference repository consumes TramAI, and why it is wired the way
 it is.
 

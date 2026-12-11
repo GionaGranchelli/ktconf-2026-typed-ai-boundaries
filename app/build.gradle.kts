@@ -19,16 +19,17 @@ val tramaiVersion: String by project
 
 dependencies {
     implementation(platform("dev.tramai:tramai-bom:${tramaiVersion}"))
-    // The sovereign Spring Boot starter owns ALL default sovereign
-    // infrastructure (model registry, audit/approval/continuation stores,
-    // approval gate coordinator, digesters, SovereignTramaiRuntime) and
-    // collects ModelProvider + TramaiTool beans from the application
-    // context (upstream tramAI PR #268).
-    implementation("dev.tramai:tramai-spring-boot-starter-sovereign:${tramaiVersion}")
+    // The unified starter selects sovereign infrastructure through tramai.profile.
+    implementation("dev.tramai:tramai-spring-boot-starter:${tramaiVersion}")
     // OpenTelemetry operation spans and metrics for TramAI model attempts.
     // Exporter/collector configuration remains the deployment's responsibility.
     implementation("dev.tramai:tramai-observability:${tramaiVersion}")
+    implementation("dev.tramai:tramai-dashboard:${tramaiVersion}")
+    implementation("dev.tramai:tramai-server:${tramaiVersion}")
     implementation("dev.tramai:tramai-orchestration:${tramaiVersion}")
+    implementation("dev.tramai:tramai-spring-boot-starter-sovereign-ops-rest:${tramaiVersion}")
+    implementation("dev.tramai:tramai-control-plane:${tramaiVersion}")
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
     implementation("io.opentelemetry:opentelemetry-api")
     implementation("io.opentelemetry:opentelemetry-sdk")
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")

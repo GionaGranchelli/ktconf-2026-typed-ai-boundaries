@@ -1,0 +1,77 @@
+Subject: [PATCH] dont for now
+---
+Index: tramai-structured/src/main/kotlin/dev/tramai/structured/JacksonStructuredOutputHandler.kt
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/tramai-structured/src/main/kotlin/dev/tramai/structured/JacksonStructuredOutputHandler.kt b/tramai-structured/src/main/kotlin/dev/tramai/structured/JacksonStructuredOutputHandler.kt
+--- a/tramai-structured/src/main/kotlin/dev/tramai/structured/JacksonStructuredOutputHandler.kt	(revision 852c89ba265466c54217557d2dc5db83760691c9)
++++ b/tramai-structured/src/main/kotlin/dev/tramai/structured/JacksonStructuredOutputHandler.kt	(date 1788167261774)
+@@ -136,11 +136,16 @@
+             Boolean::class -> scalarSchema("boolean", targetType)
+             List::class, MutableList::class -> listSchema(targetType)
+             Map::class, MutableMap::class -> error("Unsupported structured output type: $targetType")
+-            is KClass<*> -> objectSchema(classifier, targetType)
++            is KClass<*> -> if (classifier.java.isEnum) enumSchema(classifier) else objectSchema(classifier, targetType)
+             else -> error("Unsupported structured output type: $targetType")
+         }
+     }
+ 
++    private fun enumSchema(type: KClass<*>): Map<String, Any?> = linkedMapOf(
++        "type" to "string",
++        "enum" to type.java.enumConstants.map { (it as Enum<*>).name },
++    )
++
+     private fun scalarSchema(
+         type: String,
+         targetType: KType,
+@@ -525,7 +530,9 @@
+ 
+             is KClass<*> -> {
+                 val klass = classifier as KClass<*>
+-                if (klass.isKotlinClass()) {
++                if (klass.java.isEnum) {
++                    null
++                } else if (klass.isKotlinClass()) {
+                     validateKotlinJsonShape(node, klass, path)
+                 } else {
+                     val javaType = objectMapper.typeFactory.constructType(targetType.javaType)
+Index: tramai-structured/src/test/kotlin/dev/tramai/structured/JacksonStructuredOutputHandlerTest.kt
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/tramai-structured/src/test/kotlin/dev/tramai/structured/JacksonStructuredOutputHandlerTest.kt b/tramai-structured/src/test/kotlin/dev/tramai/structured/JacksonStructuredOutputHandlerTest.kt
+--- a/tramai-structured/src/test/kotlin/dev/tramai/structured/JacksonStructuredOutputHandlerTest.kt	(revision 852c89ba265466c54217557d2dc5db83760691c9)
++++ b/tramai-structured/src/test/kotlin/dev/tramai/structured/JacksonStructuredOutputHandlerTest.kt	(date 1788167261774)
+@@ -96,6 +96,21 @@
+         }.isInstanceOf(IllegalStateException::class.java)
+             .hasMessageContaining("Unsupported structured output type")
+     }
++
++    @Test
++    fun `generates and parses kotlin enums as json strings`() {
++        val contract = handler.createContract(typeOf<EnumEnvelope>())
++        assertThat(contract.schemaJson)
++            .contains("\"type\" : \"string\"")
++            .contains("\"enum\" : [ \"LOW\", \"HIGH\" ]")
++
++        val result = handler.analyze(
++            rawResponse = "{\"risk\":\"HIGH\"}",
++            targetType = typeOf<EnumEnvelope>(),
++        )
++        assertThat(result).isInstanceOf(StructuredOutputResult.Success::class.java)
++        assertThat((result as StructuredOutputResult.Success).value).isEqualTo(EnumEnvelope(Risk.HIGH))
++    }
+ }
+ 
+ private data class SpendAnalysis(
+@@ -110,3 +125,7 @@
+     val confidence: Double,
+     val nickname: String?,
+ )
++
++private data class EnumEnvelope(val risk: Risk)
++
++private enum class Risk { LOW, HIGH }
